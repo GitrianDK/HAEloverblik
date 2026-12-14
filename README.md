@@ -1,5 +1,8 @@
 # Eloverblik Home Assistant Integration
 
+> **GitrianDK maintained fork:** This repository is maintained by [GitrianDK](https://github.com/GitrianDK/HAEloverblik). For installation from this fork, use `GitrianDK/HAEloverblik` in HACS. The original documentation below is retained for attribution and reference; its upstream installation links and older version references may not apply to this fork. See [fork maintenance](docs/fork-maintenance.md) and [statistics reset](docs/reset-external-statistics.md).
+
+
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 

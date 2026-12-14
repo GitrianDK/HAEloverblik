@@ -120,10 +120,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     )
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id)
+        # Config-entry IDs are the authoritative keys; the sensor registry
+        # is auxiliary and must not keep the service alive after last unload.
         if not any(
-            isinstance(value, dict) and value and all(isinstance(k, str) and len(k) == 18 for k in value)
-            for key, value in hass.data[DOMAIN].items()
-            if key != "_statistic_sensors"
+            key != "_statistic_sensors"
+            for key in hass.data[DOMAIN]
         ):
             hass.services.async_remove(DOMAIN, "reset_statistics")
 

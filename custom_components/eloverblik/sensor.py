@@ -212,37 +212,81 @@ class EloverblikStatistic(SensorEntity):
             registry.pop(meter, None)
 
     async def async_reset_statistics(self) -> None:
-        """Clear this meter's external statistics and re-import historical data."""
+        """Preflight historical data before clearing and rebuilding this statistic."""
         async with self._statistics_lock:
             recorder = get_instance(self.hass)
             await recorder.async_block_till_done()
-            # Clear is queued on Recorder, preserving ordering with imports.
+
+            from_date = datetime(datetime.today().year - 1, 1, 1)
+            to_date = datetime.utcnow().replace(
+                hour=0, minute=0, second=0, microsecond=0
+            ) - timedelta(days=2)
+            if from_date >= to_date:
+                raise HomeAssistantError("Invalid historical import date range")
+
+            # Fetch and validate before deleting any existing statistics.
+            # Only explicit resets bypass the six-hour client throttle.
+            _LOGGER.info(
+                "Eloverblik reset preflight: from=%s to=%s", from_date, to_date
+            )
+            try:
+                data = await self.hass.async_add_executor_job(
+                    self._hass_eloverblik.get_hourly_data_unthrottled,
+                    from_date,
+                    to_date,
+                )
+            except Exception as err:
+                _LOGGER.exception("Eloverblik reset preflight failed")
+                raise HomeAssistantError(
+                    "Historical fetch failed; existing statistics were preserved"
+                ) from err
+
+            valid_series = [
+                series for series in (data or {}).values()
+                if series.data_date is not None and series._metering_data
+            ]
+            point_count = sum(len(series._metering_data) for series in valid_series)
+            if point_count == 0:
+                raise HomeAssistantError(
+                    "No hourly data returned; existing statistics were preserved"
+                )
+            _LOGGER.info(
+                "Eloverblik reset preflight succeeded: %s series, %s hourly points",
+                len(valid_series), point_count,
+            )
+
+            # Queue ordering guarantees the clear completes before the import.
             recorder.async_clear_statistics([self._statistic_id])
             await recorder.async_block_till_done()
             self._last_total = None
             self._attr_native_value = None
             self.async_write_ha_state()
-            _LOGGER.warning("Cleared Eloverblik external statistics for %s", self._statistic_id)
+            _LOGGER.warning(
+                "Cleared Eloverblik external statistics for %s", self._statistic_id
+            )
             try:
-                await self._update_data(None, force=True)
+                await self._insert_statistics(data, None)
                 await recorder.async_block_till_done()
                 last = await self._get_last_stat(self.hass)
             except Exception as err:
-                _LOGGER.exception("Historical re-import failed for %s", self._statistic_id)
+                _LOGGER.exception("Eloverblik statistics rebuild failed")
                 raise HomeAssistantError(
-                    "Statistics were cleared, but historical re-import failed; "
-                    "retry after Eloverblik is available"
+                    "Statistics were cleared but the rebuild failed; "
+                    "reload Eloverblik to retry the normal import"
                 ) from err
+
             if last is None:
-                _LOGGER.error("No statistics available after reset for %s", self._statistic_id)
                 raise HomeAssistantError(
-                    "Statistics were cleared, but no hourly data were imported; "
-                    "retry after Eloverblik publishes data"
+                    "Statistics import was queued but no committed statistics "
+                    "were found; reload Eloverblik to retry"
                 )
             self._last_total = last["sum"]
             self._attr_native_value = self._last_total
             self.async_write_ha_state()
-            _LOGGER.info("Reimport completed for %s", self._statistic_id)
+            _LOGGER.info(
+                "Eloverblik reset complete: %s hourly points submitted for %s",
+                point_count, self._statistic_id,
+            )
 
     @Throttle(MIN_TIME_BETWEEN_STATISTICS_UPDATES)  # Update every 6 hours
     async def _async_update_statistics(self):

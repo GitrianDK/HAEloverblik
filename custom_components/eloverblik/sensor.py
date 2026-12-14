@@ -1,4 +1,5 @@
 """Platform for Eloverblik sensor integration."""
+import asyncio
 from datetime import datetime, timedelta
 from typing import Optional
 import logging
@@ -195,26 +196,23 @@ class EloverblikStatistic(SensorEntity):
         self._hass_eloverblik = hass_eloverblik
         self._statistic_id = f"{DOMAIN}:{hass_eloverblik.get_metering_point()}_energy"
         self._last_total: Optional[float] = None
+        self._statistics_lock = asyncio.Lock()
 
     @Throttle(MIN_TIME_BETWEEN_STATISTICS_UPDATES)  # Update every 6 hours
     async def _async_update_statistics(self):
-        """Continually update history with improved frequency"""
-        last_stat = await self._get_last_stat(self.hass)
+        """Serialize imports and read the last committed statistic under the lock."""
+        async with self._statistics_lock:
+            recorder = get_instance(self.hass)
+            await recorder.async_block_till_done()
+            last_stat = await self._get_last_stat(self.hass)
+            if last_stat is not None:
+                last_update_time = datetime.fromtimestamp(last_stat["start"], tz=pytz.utc)
+                if datetime.now(pytz.utc) - last_update_time < timedelta(hours=6):
+                    return
+            await self._update_data(last_stat)
+            # External imports are queued. Wait before a subsequent lookup.
+            await recorder.async_block_till_done()
 
-        if last_stat is not None:
-            # Check if we need to update - data is typically 1-3 days delayed
-            # Update if more than 6 hours since last update
-            last_update_time = pytz.utc.localize(datetime.utcfromtimestamp(last_stat["start"]))
-            time_since_update = pytz.utc.localize(datetime.now()) - last_update_time
-            
-            if time_since_update < timedelta(hours=6):
-                # Don't update too frequently - data is delayed anyway
-                return
-
-        # Await the import instead of scheduling an untracked background task.
-        # This prevents overlapping update tasks from racing on the same last sum.
-        await self._update_data(last_stat)
-    
     async def async_update(self):
         """Update the sensor - triggers statistics update if needed."""
         # Call the throttled statistics update (will only run if throttling allows)

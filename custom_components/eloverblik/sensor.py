@@ -1,5 +1,7 @@
 """Platform for Eloverblik sensor integration."""
 import asyncio
+import voluptuous as vol
+from homeassistant.exceptions import HomeAssistantError
 from datetime import datetime, timedelta
 from typing import Optional
 import logging
@@ -66,6 +68,32 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry, async_add_
         sensors.append(EloverblikStatistic(eloverblik, suffix))
 
     async_add_entities(sensors)
+
+    # Keep only currently configured sensors available to the reset service.
+    registry = hass.data[DOMAIN].setdefault("_statistic_sensors", {})
+    for sensor in sensors:
+        if isinstance(sensor, EloverblikStatistic):
+            registry[sensor._hass_eloverblik.get_metering_point()] = sensor
+
+    if not hass.services.has_service(DOMAIN, "reset_statistics"):
+        async def reset_statistics(call):
+            meter = call.data["metering_point"]
+            if call.data["confirm"] is not True:
+                raise HomeAssistantError("Explicit confirmation is required")
+            sensor = hass.data[DOMAIN].get("_statistic_sensors", {}).get(meter)
+            if sensor is None:
+                raise HomeAssistantError("Metering point is not configured in Eloverblik")
+            await sensor.async_reset_statistics()
+
+        hass.services.async_register(
+            DOMAIN,
+            "reset_statistics",
+            reset_statistics,
+            schema=vol.Schema({
+                vol.Required("metering_point"): str,
+                vol.Required("confirm"): bool,
+            }),
+        )
 
 class EloverblikEnergy(SensorEntity):
     """Representation of an energy sensor for Eloverblik.
@@ -197,6 +225,35 @@ class EloverblikStatistic(SensorEntity):
         self._statistic_id = f"{DOMAIN}:{hass_eloverblik.get_metering_point()}_energy"
         self._last_total: Optional[float] = None
         self._statistics_lock = asyncio.Lock()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister the live sensor without deleting its external statistics."""
+        registry = self.hass.data.get(DOMAIN, {}).get("_statistic_sensors", {})
+        meter = self._hass_eloverblik.get_metering_point()
+        if registry.get(meter) is self:
+            registry.pop(meter, None)
+
+    async def async_reset_statistics(self) -> None:
+        """Clear this meter's external statistics and re-import historical data."""
+        async with self._statistics_lock:
+            recorder = get_instance(self.hass)
+            await recorder.async_block_till_done()
+            # Clear is queued on Recorder, preserving ordering with imports.
+            recorder.async_clear_statistics([self._statistic_id])
+            await recorder.async_block_till_done()
+            self._last_total = None
+            self._attr_native_value = None
+            self.async_write_ha_state()
+            _LOGGER.warning("Cleared Eloverblik external statistics for %s", self._statistic_id)
+            await self._update_data(None)
+            await recorder.async_block_till_done()
+            last = await self._get_last_stat(self.hass)
+            if last is None:
+                raise HomeAssistantError("No statistics imported after reset; check Eloverblik API")
+            self._last_total = last["sum"]
+            self._attr_native_value = self._last_total
+            self.async_write_ha_state()
+            _LOGGER.info("Reimport completed for %s", self._statistic_id)
 
     @Throttle(MIN_TIME_BETWEEN_STATISTICS_UPDATES)  # Update every 6 hours
     async def _async_update_statistics(self):

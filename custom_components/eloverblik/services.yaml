@@ -1,0 +1,18 @@
+reset_statistics:
+  name: Reset external energy statistics
+  description: >-
+    Delete and re-import historical hourly energy statistics for one configured
+    Eloverblik metering point. This operation is destructive and can take time.
+  fields:
+    metering_point:
+      name: Metering point
+      description: Configured 18-character Eloverblik metering point ID.
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm destructive reset
+      description: Must be true to permit deletion and re-import.
+      required: true
+      selector:
+        boolean:

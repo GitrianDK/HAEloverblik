@@ -13,7 +13,9 @@ reset_statistics:
       required: true
       selector:
         entity:
-          domain: sensor
+          filter:
+            - integration: eloverblik
+              domain: sensor
     confirm:
       name: Confirm destructive reset
       description: Must be true to permit deletion and re-import.

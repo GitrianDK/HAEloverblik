@@ -25,5 +25,5 @@ jobs:
           with open('custom_components/eloverblik/services.yaml', encoding='utf-8') as f:
               services = yaml.safe_load(f)
           assert 'reset_statistics' in services
-          assert {'metering_point', 'confirm'} <= services['reset_statistics']['fields'].keys()
+          assert {'entity_id', 'confirm'} <= services['reset_statistics']['fields'].keys()
           PY

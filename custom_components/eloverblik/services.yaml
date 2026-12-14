@@ -8,10 +8,11 @@ reset_statistics:
     entity_id:
       name: Eloverblik energy statistic (optional)
       description: >-
-        Leave empty when only one metering point is configured. If several
-        metering points exist, select the relevant Eloverblik Energy Statistic
-        sensor.
+        Defaults to the usual single-meter Eloverblik statistic sensor. If
+        several meters exist, select the appropriate Eloverblik Energy Statistic
+        sensor. The service validates the selected entity.
       required: false
+      default: sensor.eloverblik_energy_statistic
       selector:
         entity:
           filter:

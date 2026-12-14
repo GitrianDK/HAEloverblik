@@ -245,11 +245,22 @@ class EloverblikStatistic(SensorEntity):
             self._attr_native_value = None
             self.async_write_ha_state()
             _LOGGER.warning("Cleared Eloverblik external statistics for %s", self._statistic_id)
-            await self._update_data(None)
-            await recorder.async_block_till_done()
-            last = await self._get_last_stat(self.hass)
+            try:
+                await self._update_data(None)
+                await recorder.async_block_till_done()
+                last = await self._get_last_stat(self.hass)
+            except Exception as err:
+                _LOGGER.exception("Historical re-import failed for %s", self._statistic_id)
+                raise HomeAssistantError(
+                    "Statistics were cleared, but historical re-import failed; "
+                    "retry after Eloverblik is available"
+                ) from err
             if last is None:
-                raise HomeAssistantError("No statistics imported after reset; check Eloverblik API")
+                _LOGGER.error("No statistics available after reset for %s", self._statistic_id)
+                raise HomeAssistantError(
+                    "Statistics were cleared, but no hourly data were imported; "
+                    "retry after Eloverblik publishes data"
+                )
             self._last_total = last["sum"]
             self._attr_native_value = self._last_total
             self.async_write_ha_state()

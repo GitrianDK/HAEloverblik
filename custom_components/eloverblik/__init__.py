@@ -7,6 +7,7 @@ import voluptuous as vol
 from homeassistant.util import Throttle
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
 from .api_client import EloverblikAPI, EloverblikAPIError, EloverblikAuthError
@@ -82,6 +83,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     
     hass.data[DOMAIN][entry.entry_id] = clients
 
+    if not hass.services.has_service(DOMAIN, "reset_statistics"):
+        async def reset_statistics(call):
+            if call.data["confirm"] is not True:
+                raise HomeAssistantError("Explicit confirmation is required")
+            meter = call.data["metering_point"]
+            sensor = hass.data.get(DOMAIN, {}).get("_statistic_sensors", {}).get(meter)
+            if sensor is None:
+                raise HomeAssistantError("Metering point is not configured in Eloverblik")
+            await sensor.async_reset_statistics()
+
+        hass.services.async_register(
+            DOMAIN,
+            "reset_statistics",
+            reset_statistics,
+            schema=vol.Schema({
+                vol.Required("metering_point"): str,
+                vol.Required("confirm"): bool,
+            }),
+        )
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     return True
@@ -99,6 +120,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     )
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id)
+        if not any(
+            isinstance(value, dict) and value and all(isinstance(k, str) and len(k) == 18 for k in value)
+            for key, value in hass.data[DOMAIN].items()
+            if key != "_statistic_sensors"
+        ):
+            hass.services.async_remove(DOMAIN, "reset_statistics")
 
     return unload_ok
 

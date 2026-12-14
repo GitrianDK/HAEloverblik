@@ -1,6 +1,5 @@
 """Platform for Eloverblik sensor integration."""
 import asyncio
-import voluptuous as vol
 from homeassistant.exceptions import HomeAssistantError
 from datetime import datetime, timedelta
 from typing import Optional
@@ -68,32 +67,11 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry, async_add_
         sensors.append(EloverblikStatistic(eloverblik, suffix))
 
     async_add_entities(sensors)
-
-    # Keep only currently configured sensors available to the reset service.
     registry = hass.data[DOMAIN].setdefault("_statistic_sensors", {})
     for sensor in sensors:
         if isinstance(sensor, EloverblikStatistic):
             registry[sensor._hass_eloverblik.get_metering_point()] = sensor
 
-    if not hass.services.has_service(DOMAIN, "reset_statistics"):
-        async def reset_statistics(call):
-            meter = call.data["metering_point"]
-            if call.data["confirm"] is not True:
-                raise HomeAssistantError("Explicit confirmation is required")
-            sensor = hass.data[DOMAIN].get("_statistic_sensors", {}).get(meter)
-            if sensor is None:
-                raise HomeAssistantError("Metering point is not configured in Eloverblik")
-            await sensor.async_reset_statistics()
-
-        hass.services.async_register(
-            DOMAIN,
-            "reset_statistics",
-            reset_statistics,
-            schema=vol.Schema({
-                vol.Required("metering_point"): str,
-                vol.Required("confirm"): bool,
-            }),
-        )
 
 class EloverblikEnergy(SensorEntity):
     """Representation of an energy sensor for Eloverblik.

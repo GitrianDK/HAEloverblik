@@ -8,8 +8,7 @@ import os
 from homeassistant.const import UnitOfEnergy
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import (
-    DOMAIN as RECORDER_DOMAIN,
-    async_import_statistics,
+    async_add_external_statistics,
     get_last_statistics,
 )
 from homeassistant.components.recorder.models import (
@@ -194,11 +193,8 @@ class EloverblikStatistic(SensorEntity):
         self._attr_name = f"Eloverblik Energy Statistic{suffix}"
         self._attr_unique_id = f"{hass_eloverblik.get_metering_point()}-statistic"
         self._hass_eloverblik = hass_eloverblik
+        self._statistic_id = f"{DOMAIN}:{hass_eloverblik.get_metering_point()}_energy"
         self._last_total: Optional[float] = None
-
-    async def async_will_remove_from_hass(self) -> None:
-        """Cleanup callback to remove statistics when deleting entity"""
-        await get_instance(self.hass).async_clear_statistics([self.entity_id])
 
     @Throttle(MIN_TIME_BETWEEN_STATISTICS_UPDATES)  # Update every 6 hours
     async def _async_update_statistics(self):
@@ -294,6 +290,8 @@ class EloverblikStatistic(SensorEntity):
 
                 for hour in range(0, number_of_hours):
                     start = date + timedelta(hours=hour)
+                    if start.tzinfo is None:
+                        start = pytz.utc.localize(start)
 
                     total += time_series.get_metering_data(hour+1)
 
@@ -305,8 +303,8 @@ class EloverblikStatistic(SensorEntity):
 
         metadata = StatisticMetaData(
             name=self._attr_name,
-            source=RECORDER_DOMAIN,
-            statistic_id=self.entity_id,
+            source=DOMAIN,
+            statistic_id=self._statistic_id,
             unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
             has_mean=False,
             has_sum=True,
@@ -317,7 +315,7 @@ class EloverblikStatistic(SensorEntity):
             metadata["unit_class"] = "energy"
 
         if len(statistics) > 0:
-            async_import_statistics(self.hass, metadata, statistics)
+            async_add_external_statistics(self.hass, metadata, statistics)
             # Update sensor value to latest total for real-time display
             if statistics:
                 self._last_total = statistics[-1]["sum"]
@@ -325,10 +323,10 @@ class EloverblikStatistic(SensorEntity):
 
     async def _get_last_stat(self, hass: HomeAssistant) -> StatisticData:
         last_stats = await get_instance(hass).async_add_executor_job(
-            get_last_statistics, hass, 1, self.entity_id, True, {"sum"}
+            get_last_statistics, hass, 1, self._statistic_id, True, {"sum"}
         )
 
-        if self.entity_id in last_stats and len(last_stats[self.entity_id]) > 0:
-            return last_stats[self.entity_id][0]
+        if self._statistic_id in last_stats and len(last_stats[self._statistic_id]) > 0:
+            return last_stats[self._statistic_id][0]
         else:
             return None

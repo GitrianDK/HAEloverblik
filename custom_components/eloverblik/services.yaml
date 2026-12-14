@@ -1,15 +1,19 @@
 reset_statistics:
   name: Reset external energy statistics
   description: >-
-    Delete and re-import historical hourly energy statistics for one configured
-    Eloverblik metering point. This operation is destructive and can take time.
+    Delete and re-import hourly statistics for one configured Eloverblik
+    metering point. Select its Eloverblik Energy Statistic entity.
+    This operation is destructive and can take time.
   fields:
-    metering_point:
-      name: Metering point
-      description: Configured 18-character Eloverblik metering point ID.
+    entity_id:
+      name: Eloverblik energy statistic
+      description: >-
+        Choose the Eloverblik Energy Statistic sensor. Only currently configured
+        Eloverblik statistic entities are accepted.
       required: true
       selector:
-        text:
+        entity:
+          domain: sensor
     confirm:
       name: Confirm destructive reset
       description: Must be true to permit deletion and re-import.

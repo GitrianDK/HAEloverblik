@@ -87,10 +87,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         async def reset_statistics(call):
             if call.data["confirm"] is not True:
                 raise HomeAssistantError("Explicit confirmation is required")
-            meter = call.data["metering_point"]
-            sensor = hass.data.get(DOMAIN, {}).get("_statistic_sensors", {}).get(meter)
+            registry = hass.data.get(DOMAIN, {}).get("_statistic_sensors", {})
+            entity_id = call.data.get("entity_id")
+            meter = call.data.get("metering_point")
+            if bool(entity_id) == bool(meter):
+                raise HomeAssistantError(
+                    "Select exactly one Eloverblik entity or metering point"
+                )
+            if entity_id:
+                sensor = next(
+                    (item for item in registry.values() if item.entity_id == entity_id),
+                    None,
+                )
+            else:
+                sensor = registry.get(meter)
             if sensor is None:
-                raise HomeAssistantError("Metering point is not configured in Eloverblik")
+                raise HomeAssistantError(
+                    "Selected entity or metering point is not configured in Eloverblik"
+                )
             await sensor.async_reset_statistics()
 
         hass.services.async_register(
@@ -98,7 +112,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             "reset_statistics",
             reset_statistics,
             schema=vol.Schema({
-                vol.Required("metering_point"): str,
+                vol.Optional("entity_id"): str,
+                vol.Optional("metering_point"): str,
                 vol.Required("confirm"): bool,
             }),
         )

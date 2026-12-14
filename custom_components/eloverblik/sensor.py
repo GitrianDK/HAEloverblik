@@ -211,7 +211,9 @@ class EloverblikStatistic(SensorEntity):
                 # Don't update too frequently - data is delayed anyway
                 return
 
-        self.hass.async_create_task(self._update_data(last_stat))
+        # Await the import instead of scheduling an untracked background task.
+        # This prevents overlapping update tasks from racing on the same last sum.
+        await self._update_data(last_stat)
     
     async def async_update(self):
         """Update the sensor - triggers statistics update if needed."""

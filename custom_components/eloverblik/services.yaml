@@ -6,11 +6,12 @@ reset_statistics:
     This operation is destructive and can take time.
   fields:
     entity_id:
-      name: Eloverblik energy statistic
+      name: Eloverblik energy statistic (optional)
       description: >-
-        Choose the Eloverblik Energy Statistic sensor. Only currently configured
-        Eloverblik statistic entities are accepted.
-      required: true
+        Leave empty when only one metering point is configured. If several
+        metering points exist, select the relevant Eloverblik Energy Statistic
+        sensor.
+      required: false
       selector:
         entity:
           filter:

@@ -90,11 +90,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             registry = hass.data.get(DOMAIN, {}).get("_statistic_sensors", {})
             entity_id = call.data.get("entity_id")
             meter = call.data.get("metering_point")
-            if bool(entity_id) == bool(meter):
+            if entity_id and meter:
                 raise HomeAssistantError(
-                    "Select exactly one Eloverblik entity or metering point"
+                    "Select either an Eloverblik entity or a metering point, not both"
                 )
-            if entity_id:
+            if not entity_id and not meter:
+                if len(registry) != 1:
+                    raise HomeAssistantError(
+                        "Select an Eloverblik energy statistic when multiple or no meters are configured"
+                    )
+                sensor = next(iter(registry.values()))
+            elif entity_id:
                 sensor = next(
                     (item for item in registry.values() if item.entity_id == entity_id),
                     None,

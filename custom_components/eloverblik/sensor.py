@@ -224,7 +224,7 @@ class EloverblikStatistic(SensorEntity):
             self.async_write_ha_state()
             _LOGGER.warning("Cleared Eloverblik external statistics for %s", self._statistic_id)
             try:
-                await self._update_data(None)
+                await self._update_data(None, force=True)
                 await recorder.async_block_till_done()
                 last = await self._get_last_stat(self.hass)
             except Exception as err:
@@ -273,7 +273,7 @@ class EloverblikStatistic(SensorEntity):
             # Keep showing last known value if statistics exist but query failed
             self._attr_native_value = self._last_total
 
-    async def _update_data(self, last_stat: StatisticData):
+    async def _update_data(self, last_stat: StatisticData, *, force: bool = False):
         """Update statistics data from Eloverblik.
         
         Fetches data from the last recorded point up to now (minus 2 days delay).
@@ -301,8 +301,18 @@ class EloverblikStatistic(SensorEntity):
 
         _LOGGER.debug(f"[v{VERSION}] Fetching hourly data from {from_date} to {to_date}")
         
+        # Explicit resets must bypass the client's six-hour throttle.
+        # Scheduled updates continue using the throttled method.
+        fetch_hourly = (
+            self._hass_eloverblik.get_hourly_data_unthrottled
+            if force else self._hass_eloverblik.get_hourly_data
+        )
+        _LOGGER.info(
+            "Eloverblik hourly fetch: from=%s to=%s forced=%s",
+            from_date, to_date, force,
+        )
         data = await self.hass.async_add_executor_job(
-            self._hass_eloverblik.get_hourly_data,
+            fetch_hourly,
             from_date,
             to_date)
 

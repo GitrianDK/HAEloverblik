@@ -242,7 +242,11 @@ class HassEloverblik:
 
     @Throttle(MIN_TIME_BETWEEN_STATISTICS_UPDATES)
     def get_hourly_data(self, from_date: datetime, to_date: datetime) -> Optional[Dict[datetime, TimeSeries]]:
-        """Get hourly data for a meter between two dates."""
+        """Throttled hourly fetch used by scheduled statistics updates."""
+        return self.get_hourly_data_unthrottled(from_date, to_date)
+
+    def get_hourly_data_unthrottled(self, from_date: datetime, to_date: datetime) -> Optional[Dict[datetime, TimeSeries]]:
+        """Fetch hourly data directly for an explicitly confirmed reset."""
         try:
             # Check if service is alive first
             if not self._api.check_isalive():

@@ -32,6 +32,7 @@ from homeassistant.util import Throttle
 from .__init__ import HassEloverblik, MIN_TIME_BETWEEN_STATISTICS_UPDATES
 from .const import DOMAIN, CURRENCY_KRONER_PER_KILO_WATT_HOUR
 from .models import TimeSeries
+from .energy_statistics import cumulative_statistics
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -255,6 +256,20 @@ class EloverblikStatistic(SensorEntity):
                 len(valid_series), point_count,
             )
 
+            # Validate actual timestamped rows before deleting existing data.
+            try:
+                rows = self._build_statistics(data, None)
+                unique_hours = {
+                    stamp for series in data.values()
+                    for stamp, _ in series.get_hourly_points()
+                }
+                if not rows or len(rows) != len(unique_hours):
+                    raise ValueError("Missing hourly measurements in historical data")
+            except (ValueError, KeyError, TypeError) as err:
+                raise HomeAssistantError(
+                    "Invalid historical timestamps; existing statistics were preserved"
+                ) from err
+
             # Queue ordering guarantees the clear completes before the import.
             recorder.async_clear_statistics([self._statistic_id])
             await recorder.async_block_till_done()
@@ -366,50 +381,24 @@ class EloverblikStatistic(SensorEntity):
         else:
             _LOGGER.debug(f"[v{VERSION}] No data was returned from Eloverblik")
 
+    def _build_statistics(self, data, last_stat):
+        """Validate and build rows without writing to Recorder."""
+        last_start = (
+            datetime.fromtimestamp(last_stat["start"], tz=pytz.utc)
+            if last_stat is not None else None
+        )
+        return cumulative_statistics(
+            (series.get_hourly_points() for series in data.values()),
+            last_start,
+            last_stat["sum"] if last_stat is not None else 0,
+        )
+
     async def _insert_statistics(
         self,
         data: dict[datetime, TimeSeries],
         last_stat: StatisticData):
 
-        statistics : list[StatisticData] = []
-
-        if last_stat is not None:
-            total = last_stat["sum"]
-        else:
-            total = 0
-
-        last_start = (
-            datetime.fromtimestamp(last_stat["start"], tz=pytz.utc)
-            if last_stat is not None else None
-        )
-        seen = set()
-
-        # Sort time series to ensure correct insertion
-        sorted_time_series = sorted(data.values(), key = lambda timeseries : timeseries.data_date)
-
-        for time_series in sorted_time_series:
-            if time_series._metering_data is not None:
-                number_of_hours = len(time_series._metering_data)
-
-                # data_date returned is end of the time series
-                date = time_series.data_date - timedelta(hours=number_of_hours)
-
-                for hour in range(0, number_of_hours):
-                    start = date + timedelta(hours=hour)
-                    if start.tzinfo is None:
-                        start = pytz.utc.localize(start)
-
-                    start = start.astimezone(pytz.utc)
-                    if (last_start is not None and start <= last_start) or start in seen:
-                        continue
-                    seen.add(start)
-                    total += time_series.get_metering_data(hour+1)
-
-                    statistics.append(
-                        StatisticData(
-                            start=start,
-                            sum=total
-                        ))
+        statistics = self._build_statistics(data, last_stat)
 
         metadata = StatisticMetaData(
             name=self._attr_name,

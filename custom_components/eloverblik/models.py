@@ -1,5 +1,6 @@
 """Data models for Eloverblik API responses."""
 from datetime import datetime, timedelta
+from .energy_statistics import hourly_points
 from typing import Optional, List, Dict, Any
 import logging
 import json
@@ -27,6 +28,7 @@ class TimeSeries:
         """
         self._metering_data: Optional[List[float]] = None
         self.data_date: Optional[datetime] = None
+        self._hourly_periods = []
         self._parse_data(data)
 
     def _parse_data(self, data: Dict[str, Any]):
@@ -108,6 +110,7 @@ class TimeSeries:
                         for period_idx, period in enumerate(periods):
                             period_counter += 1
                             _LOGGER.debug(f"[v{VERSION}] Processing Period {period_idx + 1}, keys: {list(period.keys()) if isinstance(period, dict) else 'not a dict'}")
+                            self._hourly_periods.append(period)
                             points = period.get("Point", [])
                             _LOGGER.debug(f"[v{VERSION}] Found {len(points)} Point(s) in Period {period_idx + 1}")
                             
@@ -151,6 +154,10 @@ class TimeSeries:
                     
         except (KeyError, IndexError, TypeError, AttributeError) as e:
             _LOGGER.warning(f"Error parsing time series data: {e}", exc_info=True)
+
+    def get_hourly_points(self):
+        """Return original hourly timestamps for statistics imports only."""
+        return hourly_points(self._hourly_periods)
 
     def get_metering_data(self, hour: int) -> float:
         """Get metering data for a specific hour (1-indexed).

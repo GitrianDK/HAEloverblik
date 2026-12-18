@@ -378,6 +378,12 @@ class EloverblikStatistic(SensorEntity):
         else:
             total = 0
 
+        last_start = (
+            datetime.fromtimestamp(last_stat["start"], tz=pytz.utc)
+            if last_stat is not None else None
+        )
+        seen = set()
+
         # Sort time series to ensure correct insertion
         sorted_time_series = sorted(data.values(), key = lambda timeseries : timeseries.data_date)
 
@@ -393,6 +399,10 @@ class EloverblikStatistic(SensorEntity):
                     if start.tzinfo is None:
                         start = pytz.utc.localize(start)
 
+                    start = start.astimezone(pytz.utc)
+                    if (last_start is not None and start <= last_start) or start in seen:
+                        continue
+                    seen.add(start)
                     total += time_series.get_metering_data(hour+1)
 
                     statistics.append(

@@ -2,6 +2,7 @@
 import logging
 import time
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Optional, Dict, Any, List
 import requests
 from requests.exceptions import HTTPError, RequestException
@@ -26,6 +27,14 @@ API_BASE_URL = "https://api.eloverblik.dk/customerapi/api"
 
 # API version header
 API_VERSION_HEADER = "1.0"
+DENMARK_TIMEZONE = ZoneInfo("Europe/Copenhagen")
+
+
+def _api_calendar_date(value: datetime):
+    """Convert API date inputs to Danish calendar dates."""
+    if value.tzinfo is None:
+        return value.date()
+    return value.astimezone(DENMARK_TIMEZONE).date()
 
 
 class EloverblikAPIError(Exception):
@@ -243,15 +252,10 @@ class EloverblikAPI:
         Returns:
             Parsed time series data or None if error
         """
-        # Convert to naive datetime if timezone-aware (API expects dates without timezone)
-        if date_from.tzinfo is not None:
-            date_from = date_from.replace(tzinfo=None)
-        if date_to.tzinfo is not None:
-            date_to = date_to.replace(tzinfo=None)
-        
-        # Ensure we're using date only (no time component)
-        date_from = date_from.replace(hour=0, minute=0, second=0, microsecond=0)
-        date_to = date_to.replace(hour=0, minute=0, second=0, microsecond=0)
+        # Eloverblik accepts calendar dates, and its hourly periods use Danish
+        # local time. Convert aware instants before discarding their time zone.
+        date_from = datetime.combine(_api_calendar_date(date_from), datetime.min.time())
+        date_to = datetime.combine(_api_calendar_date(date_to), datetime.min.time())
         
         # Validate dates according to API specification:
         # - FromDateIsGreaterThanToday = 30000: dateFrom cannot be >= today
@@ -261,21 +265,23 @@ class EloverblikAPI:
         # - Max period: 730 days
         # - Data available: previous 5 years + current year
         
-        today_utc = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        today_local = datetime.combine(
+            datetime.now(DENMARK_TIMEZONE).date(), datetime.min.time()
+        )
         # API data is typically 1-3 days delayed, so we should request at least 1 day ago
-        max_date = today_utc - timedelta(days=1)
-        _LOGGER.debug(f"[v{VERSION}] Date validation - Today UTC: {today_utc.date()}, Max allowed: {max_date.date()}, From: {date_from.date()}, To: {date_to.date()}")
+        max_date = today_local - timedelta(days=1)
+        _LOGGER.debug(f"[v{VERSION}] Date validation - Today Denmark: {today_local.date()}, Max allowed: {max_date.date()}, From: {date_from.date()}, To: {date_to.date()}")
         
         # Adjust dates that are today or in the future (API error 30000, 30003)
-        if date_from >= today_utc:
-            _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is today or in the future (today is {today_utc.date()}). Using {max_date.date()} instead (API error 30000).")
+        if date_from >= today_local:
+            _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30000).")
             date_from = max_date
         elif date_from > max_date:
             _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is today. Using {max_date.date()} instead (API error 30000).")
             date_from = max_date
             
-        if date_to >= today_utc:
-            _LOGGER.warning(f"[v{VERSION}] Date to ({date_to.date()}) is today or in the future (today is {today_utc.date()}). Using {max_date.date()} instead (API error 30003).")
+        if date_to >= today_local:
+            _LOGGER.warning(f"[v{VERSION}] Date to ({date_to.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30003).")
             date_to = max_date
         elif date_to > max_date:
             _LOGGER.warning(f"[v{VERSION}] Date to ({date_to.date()}) is today. Using {max_date.date()} instead (API error 30003).")
@@ -291,7 +297,7 @@ class EloverblikAPI:
             # If they're equal, extend date_to by 1 day
             date_to = date_from + timedelta(days=1)
             # But ensure date_to is still not >= today
-            if date_to >= today_utc:
+            if date_to >= today_local:
                 # If extending would make it today, go back one day from date_from instead
                 date_from = date_from - timedelta(days=1)
                 _LOGGER.warning(f"[v{VERSION}] Date from and to were equal ({date_to.date()}). Adjusted to {date_from.date()} to {date_to.date()} (API error 30002).")
@@ -301,7 +307,7 @@ class EloverblikAPI:
         # Additional safety: Ensure dates are not too far in the past (API may have limits)
         # API should support at least 1 year, but we'll allow up to 2 years for safety
         max_past_days = 730  # 2 years
-        min_date = today_utc - timedelta(days=max_past_days)
+        min_date = today_local - timedelta(days=max_past_days)
         if date_from < min_date:
             _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is too far in the past (more than {max_past_days} days). Using {min_date.date()} instead.")
             date_from = min_date

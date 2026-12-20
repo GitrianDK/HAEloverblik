@@ -17,7 +17,7 @@ The entity selector filters by integration and sensor domain; other Eloverblik s
 
 1. Acquire the per-sensor asynchronous lock and await Recorder's queue.
 2. Fetch historical hourly data via the **unthrottled** API method, only for this explicitly confirmed reset.
-3. Require at least one valid series and one hourly point; if none, abort **without clearing existing statistics**.
+3. Require valid hourly data, complete positions and quantities in every returned period, no conflicting duplicates, and no gaps in the resulting series. If validation fails, abort **without clearing existing statistics**.
 4. Clear `eloverblik:<metering_point>_energy` through Recorder and await queue completion.
 5. Import the fetched series as external statistics, await Recorder, then query the latest statistic.
 6. Report failure if no statistic is found; otherwise update the sensor value and log completion.
@@ -34,7 +34,7 @@ Scheduled statistics updates retain the six-hour throttle. Removing or reloading
 
 ### Remaining limitations
 
-- Preflight checks availability, **not completeness** of the full 2025-onward history.
+- Preflight validates returned periods and the continuity of returned points. It cannot detect a whole omitted day or period when the API does not report it.
 - Recorder and API failures *after* clearing may leave a partially restored statistic.
 - Automatic import of future hourly data has not yet been observed across a new data publication cycle.
 - Python compilation and YAML parsing CI checks are not full integration tests.

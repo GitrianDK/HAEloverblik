@@ -39,6 +39,33 @@ def hourly_points(periods):
     return sorted(result.items())
 
 
+def validate_complete_periods(periods):
+    """Reject API periods that omit or repeat an hourly position."""
+    periods = list(periods)
+    points = hourly_points(periods)
+    for period in periods:
+        interval = period["timeInterval"]
+        start = datetime.fromisoformat(interval["start"].replace("Z", "+00:00"))
+        end = datetime.fromisoformat(interval["end"].replace("Z", "+00:00"))
+        duration = end.astimezone(timezone.utc) - start.astimezone(timezone.utc)
+        expected = int(duration / timedelta(hours=1))
+        positions = [int(point["position"]) for point in period.get("Point", [])]
+        if len(positions) != len(set(positions)):
+            raise ValueError("Duplicate hourly position")
+        if set(positions) != set(range(1, expected + 1)):
+            raise ValueError("Missing hourly position")
+
+        def has_quantity(point):
+            nested = point.get("out_Quantity")
+            return point.get("out_Quantity.quantity") is not None or (
+                isinstance(nested, dict) and nested.get("quantity") is not None
+            )
+
+        if not all(has_quantity(point) for point in period.get("Point", [])):
+            raise ValueError("Missing hourly quantity")
+    return points
+
+
 def cumulative_statistics(series, last_start=None, total=0):
     """Build ordered cumulative values; stop at gaps so they can be retried."""
     points = {}

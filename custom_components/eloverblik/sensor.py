@@ -32,7 +32,7 @@ from homeassistant.util import Throttle
 from .__init__ import HassEloverblik, MIN_TIME_BETWEEN_STATISTICS_UPDATES
 from .const import DOMAIN, CURRENCY_KRONER_PER_KILO_WATT_HOUR
 from .models import TimeSeries
-from .energy_statistics import cumulative_statistics
+from .energy_statistics import cumulative_statistics, validate_complete_periods
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -218,10 +218,11 @@ class EloverblikStatistic(SensorEntity):
             recorder = get_instance(self.hass)
             await recorder.async_block_till_done()
 
-            from_date = datetime(datetime.today().year - 1, 1, 1)
-            to_date = datetime.utcnow().replace(
-                hour=0, minute=0, second=0, microsecond=0
-            ) - timedelta(days=2)
+            local_today = datetime.now(pytz.timezone("Europe/Copenhagen")).date()
+            from_date = datetime(local_today.year - 1, 1, 1)
+            to_date = datetime.combine(
+                local_today - timedelta(days=2), datetime.min.time()
+            )
             if from_date >= to_date:
                 raise HomeAssistantError("Invalid historical import date range")
 
@@ -259,10 +260,13 @@ class EloverblikStatistic(SensorEntity):
             # Validate actual timestamped rows before deleting existing data.
             try:
                 rows = self._build_statistics(data, None)
-                unique_hours = {
-                    stamp for series in data.values()
-                    for stamp, _ in series.get_hourly_points()
-                }
+                unique_hours = set()
+                for series in data.values():
+                    unique_hours.update(
+                        stamp for stamp, _ in validate_complete_periods(
+                            series._hourly_periods
+                        )
+                    )
                 if not rows or len(rows) != len(unique_hours):
                     raise ValueError("Missing hourly measurements in historical data")
             except (ValueError, KeyError, TypeError) as err:
@@ -339,22 +343,23 @@ class EloverblikStatistic(SensorEntity):
         """
         if last_stat is None:
             # If no previous data, import from start of last year
-            from_date = datetime(datetime.today().year - 1, 1, 1)
+            local_now = datetime.now(pytz.timezone("Europe/Copenhagen"))
+            from_date = datetime(local_now.year - 1, 1, 1)
         else:
             # Start from the hour after the last recorded statistic
             # Add 1 hour to avoid duplicates
             from_date = pytz.utc.localize(datetime.utcfromtimestamp(last_stat["start"])) + timedelta(hours=1)
 
-        # Data is typically 1-3 days delayed, so only fetch up to 2 days ago
-        # Convert to naive datetime for API call (API expects dates, not datetimes with timezone)
-        if from_date.tzinfo is not None:
-            from_date = from_date.replace(tzinfo=None)
-        
-        # Use UTC midnight to avoid timezone issues
-        to_date = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=2)
+        # Data is typically 1-3 days delayed, so only fetch up to 2 days ago.
+        # The API uses Danish calendar dates; keep the latest statistic aware
+        # so the API client can convert it across midnight correctly.
+        local_today = datetime.now(pytz.timezone("Europe/Copenhagen")).date()
+        to_date = datetime.combine(
+            local_today - timedelta(days=2), datetime.min.time()
+        )
         
         # Don't fetch if from_date is too recent
-        if from_date >= to_date:
+        if from_date.date() >= to_date.date():
             _LOGGER.debug(f"[v{VERSION}] No new data available yet (data is delayed by 1-3 days)")
             return
 

@@ -26,7 +26,7 @@
 
 ## Current functionality and limitations
 
-See [reset-external-statistics.md](reset-external-statistics.md) for reset service details and manual verification. The service preflight checks that some hourly data exist; it does not prove complete coverage of the historical range. The automatic ingestion of newly published data still requires observation.
+See [reset-external-statistics.md](reset-external-statistics.md) for reset service details and [hacs-statistics-rebuild.md](hacs-statistics-rebuild.md) for HACS update and rebuild steps. Reset preflight rejects incomplete returned periods and timeline gaps, but cannot prove completeness if the API omits a whole period. The automatic ingestion of newly published data still requires observation.
 
 ## Maintenance backlog
 

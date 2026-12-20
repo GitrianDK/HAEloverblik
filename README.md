@@ -1,6 +1,6 @@
 # Eloverblik Home Assistant Integration
 
-> **GitrianDK maintained fork:** This repository is maintained by [GitrianDK](https://github.com/GitrianDK/HAEloverblik). For installation from this fork, use `GitrianDK/HAEloverblik` in HACS. The original documentation below is retained for attribution and reference; its upstream installation links and older version references may not apply to this fork. See [fork maintenance](docs/fork-maintenance.md) and [statistics reset](docs/reset-external-statistics.md).
+> **GitrianDK maintained fork:** This repository is maintained by [GitrianDK](https://github.com/GitrianDK/HAEloverblik). For installation from this fork, use `GitrianDK/HAEloverblik` in HACS. The original documentation below is retained for attribution and reference; its upstream installation links and older version references may not apply to this fork. See [fork maintenance](docs/fork-maintenance.md), [statistics reset](docs/reset-external-statistics.md), and the [HACS update and safe rebuild guide](docs/hacs-statistics-rebuild.md). Current changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
@@ -621,7 +621,14 @@ Dette projekt er baseret på det oprindelige [homeassistant-eloverblik](https://
 
 ---
 
-**Version**: 0.10.1
+**Fork-maintained integration version**: 0.11.1
+
+### Hvad er nyt i 0.11.1?
+
+- Bevarer Eloverbliks time-tidsstempler og normaliserer dem til UTC før import.
+- Afviser modstridende dubletter og timeperioder med manglende målinger.
+- Bruger danske kalenderdatoer ved API-kald omkring UTC-midnat og sommertid.
+- Se [CHANGELOG.md](CHANGELOG.md) for ændringer.
 
 ### Hvad er nyt i 0.10.1?
 

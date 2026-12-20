@@ -12,6 +12,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 hourly_points = module.hourly_points
 cumulative_statistics = module.cumulative_statistics
+validate_complete_periods = module.validate_complete_periods
 
 
 def period(start, end, values):
@@ -51,6 +52,50 @@ class EnergyStatisticsTests(unittest.TestCase):
             points = hourly_points([period(start,end,[(i,1) for i in range(1,count+1)])])
             self.assertEqual(len(points), count)
             self.assertEqual(cumulative_statistics([points])[-1]["sum"], count)
+
+    def test_reset_validation_rejects_missing_measurement(self):
+        incomplete = period("2026-12-10T00:00Z", "2026-12-10T03:00Z",
+                            [(1, 1), (3, 3)])
+        with self.assertRaises(ValueError):
+            validate_complete_periods([incomplete])
+
+    def test_reset_validation_rejects_missing_quantity(self):
+        incomplete = period("2026-12-10T00:00Z", "2026-12-10T02:00Z", [(1, 1)])
+        incomplete["Point"].append({"position": "2"})
+        with self.assertRaises(ValueError):
+            validate_complete_periods([incomplete])
+
+    def test_reset_validation_accepts_identical_overlapping_periods(self):
+        first = period("2026-12-10T00:00Z", "2026-12-10T02:00Z", [(1, 1), (2, 2)])
+        duplicate = period("2026-12-10T00:00Z", "2026-12-10T02:00Z", [(1, 1), (2, 2)])
+        self.assertEqual(len(validate_complete_periods([first, duplicate])), 2)
+
+    def test_conflicting_duplicates_across_series(self):
+        stamp = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        with self.assertRaises(ValueError):
+            cumulative_statistics([[(stamp, 1)], [(stamp, 2)]])
+
+    def test_api_date_uses_danish_calendar_date(self):
+        api_spec = importlib.util.spec_from_file_location(
+            "api_client", Path(__file__).resolve().parents[1]
+            / "custom_components/eloverblik/api_client.py",
+        )
+        api_client = importlib.util.module_from_spec(api_spec)
+        api_spec.loader.exec_module(api_client)
+        utc_instant = datetime(2026, 12, 10, 23, tzinfo=timezone.utc)
+        self.assertEqual(api_client._api_calendar_date(utc_instant).isoformat(), "2026-12-11")
+        self.assertEqual(
+            api_client._api_calendar_date(
+                datetime(2026, 3, 28, 23, tzinfo=timezone.utc)
+            ).isoformat(),
+            "2026-03-29",
+        )
+        self.assertEqual(
+            api_client._api_calendar_date(
+                datetime(2026, 10, 24, 22, tzinfo=timezone.utc)
+            ).isoformat(),
+            "2026-10-25",
+        )
 
 
 if __name__ == "__main__":

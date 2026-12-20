@@ -32,6 +32,7 @@ from homeassistant.util import Throttle
 from .__init__ import HassEloverblik, MIN_TIME_BETWEEN_STATISTICS_UPDATES
 from .const import DOMAIN, CURRENCY_KRONER_PER_KILO_WATT_HOUR
 from .models import TimeSeries
+from .energy_statistics import cumulative_statistics, validate_complete_periods
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -217,10 +218,11 @@ class EloverblikStatistic(SensorEntity):
             recorder = get_instance(self.hass)
             await recorder.async_block_till_done()
 
-            from_date = datetime(datetime.today().year - 1, 1, 1)
-            to_date = datetime.utcnow().replace(
-                hour=0, minute=0, second=0, microsecond=0
-            ) - timedelta(days=2)
+            local_today = datetime.now(pytz.timezone("Europe/Copenhagen")).date()
+            from_date = datetime(local_today.year - 1, 1, 1)
+            to_date = datetime.combine(
+                local_today - timedelta(days=2), datetime.min.time()
+            )
             if from_date >= to_date:
                 raise HomeAssistantError("Invalid historical import date range")
 
@@ -254,6 +256,23 @@ class EloverblikStatistic(SensorEntity):
                 "Eloverblik reset preflight succeeded: %s series, %s hourly points",
                 len(valid_series), point_count,
             )
+
+            # Validate actual timestamped rows before deleting existing data.
+            try:
+                rows = self._build_statistics(data, None)
+                unique_hours = set()
+                for series in data.values():
+                    unique_hours.update(
+                        stamp for stamp, _ in validate_complete_periods(
+                            series._hourly_periods
+                        )
+                    )
+                if not rows or len(rows) != len(unique_hours):
+                    raise ValueError("Missing hourly measurements in historical data")
+            except (ValueError, KeyError, TypeError) as err:
+                raise HomeAssistantError(
+                    "Invalid historical timestamps; existing statistics were preserved"
+                ) from err
 
             # Queue ordering guarantees the clear completes before the import.
             recorder.async_clear_statistics([self._statistic_id])
@@ -324,22 +343,23 @@ class EloverblikStatistic(SensorEntity):
         """
         if last_stat is None:
             # If no previous data, import from start of last year
-            from_date = datetime(datetime.today().year - 1, 1, 1)
+            local_now = datetime.now(pytz.timezone("Europe/Copenhagen"))
+            from_date = datetime(local_now.year - 1, 1, 1)
         else:
             # Start from the hour after the last recorded statistic
             # Add 1 hour to avoid duplicates
             from_date = pytz.utc.localize(datetime.utcfromtimestamp(last_stat["start"])) + timedelta(hours=1)
 
-        # Data is typically 1-3 days delayed, so only fetch up to 2 days ago
-        # Convert to naive datetime for API call (API expects dates, not datetimes with timezone)
-        if from_date.tzinfo is not None:
-            from_date = from_date.replace(tzinfo=None)
-        
-        # Use UTC midnight to avoid timezone issues
-        to_date = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=2)
+        # Data is typically 1-3 days delayed, so only fetch up to 2 days ago.
+        # The API uses Danish calendar dates; keep the latest statistic aware
+        # so the API client can convert it across midnight correctly.
+        local_today = datetime.now(pytz.timezone("Europe/Copenhagen")).date()
+        to_date = datetime.combine(
+            local_today - timedelta(days=2), datetime.min.time()
+        )
         
         # Don't fetch if from_date is too recent
-        if from_date >= to_date:
+        if from_date.date() >= to_date.date():
             _LOGGER.debug(f"[v{VERSION}] No new data available yet (data is delayed by 1-3 days)")
             return
 
@@ -366,40 +386,24 @@ class EloverblikStatistic(SensorEntity):
         else:
             _LOGGER.debug(f"[v{VERSION}] No data was returned from Eloverblik")
 
+    def _build_statistics(self, data, last_stat):
+        """Validate and build rows without writing to Recorder."""
+        last_start = (
+            datetime.fromtimestamp(last_stat["start"], tz=pytz.utc)
+            if last_stat is not None else None
+        )
+        return cumulative_statistics(
+            (series.get_hourly_points() for series in data.values()),
+            last_start,
+            last_stat["sum"] if last_stat is not None else 0,
+        )
+
     async def _insert_statistics(
         self,
         data: dict[datetime, TimeSeries],
         last_stat: StatisticData):
 
-        statistics : list[StatisticData] = []
-
-        if last_stat is not None:
-            total = last_stat["sum"]
-        else:
-            total = 0
-
-        # Sort time series to ensure correct insertion
-        sorted_time_series = sorted(data.values(), key = lambda timeseries : timeseries.data_date)
-
-        for time_series in sorted_time_series:
-            if time_series._metering_data is not None:
-                number_of_hours = len(time_series._metering_data)
-
-                # data_date returned is end of the time series
-                date = time_series.data_date - timedelta(hours=number_of_hours)
-
-                for hour in range(0, number_of_hours):
-                    start = date + timedelta(hours=hour)
-                    if start.tzinfo is None:
-                        start = pytz.utc.localize(start)
-
-                    total += time_series.get_metering_data(hour+1)
-
-                    statistics.append(
-                        StatisticData(
-                            start=start,
-                            sum=total
-                        ))
+        statistics = self._build_statistics(data, last_stat)
 
         metadata = StatisticMetaData(
             name=self._attr_name,

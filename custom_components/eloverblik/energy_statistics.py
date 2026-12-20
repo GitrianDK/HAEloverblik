@@ -1,6 +1,16 @@
 """Timestamp-safe hourly energy statistics helpers (no HA dependencies)."""
 from datetime import datetime, timedelta, timezone
 from math import isfinite
+from zoneinfo import ZoneInfo
+
+DENMARK_TIMEZONE = ZoneInfo("Europe/Copenhagen")
+
+
+def api_calendar_date(value):
+    """Convert API date inputs to Danish calendar dates."""
+    if value.tzinfo is None:
+        return value.date()
+    return value.astimezone(DENMARK_TIMEZONE).date()
 
 
 def hourly_points(periods):

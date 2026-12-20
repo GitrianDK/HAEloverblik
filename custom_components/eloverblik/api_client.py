@@ -2,10 +2,10 @@
 import logging
 import time
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 from typing import Optional, Dict, Any, List
 import requests
 from requests.exceptions import HTTPError, RequestException
+from .energy_statistics import DENMARK_TIMEZONE, api_calendar_date as _api_calendar_date
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,14 +27,6 @@ API_BASE_URL = "https://api.eloverblik.dk/customerapi/api"
 
 # API version header
 API_VERSION_HEADER = "1.0"
-DENMARK_TIMEZONE = ZoneInfo("Europe/Copenhagen")
-
-
-def _api_calendar_date(value: datetime):
-    """Convert API date inputs to Danish calendar dates."""
-    if value.tzinfo is None:
-        return value.date()
-    return value.astimezone(DENMARK_TIMEZONE).date()
 
 
 class EloverblikAPIError(Exception):

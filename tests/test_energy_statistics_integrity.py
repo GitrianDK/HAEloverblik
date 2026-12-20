@@ -13,6 +13,7 @@ spec.loader.exec_module(module)
 hourly_points = module.hourly_points
 cumulative_statistics = module.cumulative_statistics
 validate_complete_periods = module.validate_complete_periods
+api_calendar_date = module.api_calendar_date
 
 
 def period(start, end, values):
@@ -76,22 +77,16 @@ class EnergyStatisticsTests(unittest.TestCase):
             cumulative_statistics([[(stamp, 1)], [(stamp, 2)]])
 
     def test_api_date_uses_danish_calendar_date(self):
-        api_spec = importlib.util.spec_from_file_location(
-            "api_client", Path(__file__).resolve().parents[1]
-            / "custom_components/eloverblik/api_client.py",
-        )
-        api_client = importlib.util.module_from_spec(api_spec)
-        api_spec.loader.exec_module(api_client)
         utc_instant = datetime(2026, 12, 10, 23, tzinfo=timezone.utc)
-        self.assertEqual(api_client._api_calendar_date(utc_instant).isoformat(), "2026-12-11")
+        self.assertEqual(api_calendar_date(utc_instant).isoformat(), "2026-12-11")
         self.assertEqual(
-            api_client._api_calendar_date(
+            api_calendar_date(
                 datetime(2026, 3, 28, 23, tzinfo=timezone.utc)
             ).isoformat(),
             "2026-03-29",
         )
         self.assertEqual(
-            api_client._api_calendar_date(
+            api_calendar_date(
                 datetime(2026, 10, 24, 22, tzinfo=timezone.utc)
             ).isoformat(),
             "2026-10-25",

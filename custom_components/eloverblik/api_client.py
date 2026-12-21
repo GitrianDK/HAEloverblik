@@ -266,17 +266,17 @@ class EloverblikAPI:
         
         # Adjust dates that are today or in the future (API error 30000, 30003)
         if date_from >= today_local:
-            _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30000).")
+            _LOGGER.debug(f"[v{VERSION}] Date from ({date_from.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30000).")
             date_from = max_date
         elif date_from > max_date:
-            _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is today. Using {max_date.date()} instead (API error 30000).")
+            _LOGGER.debug(f"[v{VERSION}] Date from ({date_from.date()}) is today. Using {max_date.date()} instead (API error 30000).")
             date_from = max_date
             
         if date_to >= today_local:
-            _LOGGER.warning(f"[v{VERSION}] Date to ({date_to.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30003).")
+            _LOGGER.debug(f"[v{VERSION}] Date to ({date_to.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30003).")
             date_to = max_date
         elif date_to > max_date:
-            _LOGGER.warning(f"[v{VERSION}] Date to ({date_to.date()}) is today. Using {max_date.date()} instead (API error 30003).")
+            _LOGGER.debug(f"[v{VERSION}] Date to ({date_to.date()}) is today. Using {max_date.date()} instead (API error 30003).")
             date_to = max_date
         
         # Ensure date_to is not before date_from (API error 30001)

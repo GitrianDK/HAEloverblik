@@ -87,7 +87,7 @@ class TimeSeries:
                 time_series_list = market_doc.get("TimeSeries", [])
                 
                 if not time_series_list:
-                    _LOGGER.warning(f"[v{VERSION}] No TimeSeries found in market document. Market doc keys: {list(market_doc.keys()) if isinstance(market_doc, dict) else 'not a dict'}")
+                    _LOGGER.debug(f"[v{VERSION}] No TimeSeries found in market document. Market doc keys: {list(market_doc.keys()) if isinstance(market_doc, dict) else 'not a dict'}")
                     # Log the full market document structure for debugging
                     _LOGGER.debug(f"[v{VERSION}] Market document content (first 500 chars): {str(market_doc)[:500]}")
                 

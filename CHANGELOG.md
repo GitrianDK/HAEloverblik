@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.2
+
+- Use Python's non-blocking zoneinfo implementation for Danish date boundaries.
+- Reuse valid annual data cache entries and isolate them by metering point and calendar year.
+- Reduce normal API request, response, and date-adjustment messages to DEBUG.
+- Keep existing statistics when delayed hourly data is not yet available.
+
 ## 0.11.1
 
 - Preserve source hourly timestamps and normalize them to UTC before importing.

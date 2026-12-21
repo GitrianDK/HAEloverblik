@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.3
+
+- Log successful integration initialization at INFO.
+- Log API responses without available time series at DEBUG because delayed meter data is expected.
+
 ## 0.11.2
 
 - Use Python's non-blocking zoneinfo implementation for Danish date boundaries.

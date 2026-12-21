@@ -14,6 +14,7 @@ hourly_points = module.hourly_points
 cumulative_statistics = module.cumulative_statistics
 validate_complete_periods = module.validate_complete_periods
 api_calendar_date = module.api_calendar_date
+denmark_timezone = module.DENMARK_TIMEZONE
 
 
 def period(start, end, values):
@@ -22,6 +23,13 @@ def period(start, end, values):
 
 
 class EnergyStatisticsTests(unittest.TestCase):
+    def test_denmark_timezone_is_loaded_once_and_tracks_dst(self):
+        self.assertEqual(denmark_timezone.key, "Europe/Copenhagen")
+        winter = datetime(2026, 1, 15, 12, tzinfo=denmark_timezone)
+        summer = datetime(2026, 7, 15, 12, tzinfo=denmark_timezone)
+        self.assertEqual(winter.utcoffset(), timedelta(hours=1))
+        self.assertEqual(summer.utcoffset(), timedelta(hours=2))
+
     def test_overlap_and_repeat(self):
         points = hourly_points([period("2026-12-10T00:00Z", "2026-12-10T03:00Z",
                                        [(1, 1), (2, 2), (3, 3)])])
@@ -34,6 +42,16 @@ class EnergyStatisticsTests(unittest.TestCase):
                                        [(1, 1), (3, 3)])])
         self.assertEqual(points[1][0]-points[0][0], timedelta(hours=2))
         self.assertEqual(len(cumulative_statistics([points])), 1)
+
+    def test_missing_hour_can_be_retried_without_duplicate_import(self):
+        initial = hourly_points([period("2026-12-10T00:00Z", "2026-12-10T03:00Z",
+                                         [(1, 1), (3, 3)])])
+        first_import = cumulative_statistics([initial], total=10)
+        self.assertEqual([row["sum"] for row in first_import], [11])
+        completed = hourly_points([period("2026-12-10T00:00Z", "2026-12-10T03:00Z",
+                                          [(1, 1), (2, 2), (3, 3)])])
+        retry = cumulative_statistics([completed], first_import[-1]["start"], first_import[-1]["sum"])
+        self.assertEqual([row["sum"] for row in retry], [13, 16])
 
     def test_out_of_order_periods(self):
         a = period("2026-12-10T00:00Z", "2026-12-10T01:00Z", [(1, 1)])

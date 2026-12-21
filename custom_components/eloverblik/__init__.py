@@ -359,16 +359,17 @@ class HassEloverblik:
                     self._day_data = DayData(time_series)
                     _LOGGER.info(f"[v{VERSION}] Successfully updated day data with {len(time_series._metering_data) if time_series._metering_data else 0} data points")
                 else:
-                    _LOGGER.warning(f"[v{VERSION}] No day data parsed from response. Data may not be available yet (typically 1-3 days delayed).")
+                    _LOGGER.debug(f"[v{VERSION}] No day data parsed from response. Data may not be available yet (typically 1-3 days delayed).")
                     _LOGGER.debug(f"[v{VERSION}] Response structure (first 1000 chars): {str(day_data_response)[:1000]}")  # Log first 1000 chars for debugging
                     # Keep existing data if available
             else:
-                _LOGGER.warning(f"[v{VERSION}] Failed to get day data from Eloverblik. Data may not be available yet (typically 1-3 days delayed).")
+                _LOGGER.debug(f"[v{VERSION}] Failed to get day data from Eloverblik. Data may not be available yet (typically 1-3 days delayed).")
                 # Keep existing data if available
 
             # Get year data (monthly aggregation) - only fetch new months
-            cache_key = self._metering_point
-            year_start = datetime(datetime.now().year, 1, 1)
+            current_year = datetime.now().year
+            cache_key = (self._metering_point, current_year)
+            year_start = datetime(current_year, 1, 1)
             
             # Check cache for year data
             if cache_key in _YEAR_DATA_CACHE:
@@ -377,20 +378,15 @@ class HassEloverblik:
                 if datetime.now() - cache_time < timedelta(hours=24):
                     _LOGGER.debug(f"[v{VERSION}] Using cached year data")
                     self._year_data = cached_data
+                    year_data_response = None
                 else:
-                    # Only fetch new months (from last cached month)
-                    # For simplicity, we'll still fetch full year but cache it
-                    pass
+                    year_data_response = self._api.get_time_series(
+                        self._metering_point, year_start, datetime.now(), aggregation="Month"
+                    )
             else:
-                # First time, fetch from start of year
-                pass
-            
-            year_data_response = self._api.get_time_series(
-                self._metering_point,
-                year_start,
-                datetime.now(),
-                aggregation="Month"
-            )
+                year_data_response = self._api.get_time_series(
+                    self._metering_point, year_start, datetime.now(), aggregation="Month"
+                )
             
             if year_data_response:
                 time_series_dict = self._parse_time_series_response(year_data_response)
@@ -427,9 +423,9 @@ class HassEloverblik:
                         _YEAR_DATA_CACHE[cache_key] = (self._year_data, datetime.now())
                         _LOGGER.debug(f"[v{VERSION}] Year data updated and cached")
                 else:
-                    _LOGGER.warning(f"[v{VERSION}] No year data parsed from response. Data may not be available yet.")
+                    _LOGGER.debug(f"[v{VERSION}] No year data parsed from response. Data may not be available yet.")
             else:
-                _LOGGER.warning(f"[v{VERSION}] Failed to get year data from Eloverblik. Data may not be available yet.")
+                _LOGGER.debug(f"[v{VERSION}] Failed to get year data from Eloverblik. Data may not be available yet.")
                 # Use cached data if available
                 if cache_key in _YEAR_DATA_CACHE:
                     cached_data, _ = _YEAR_DATA_CACHE[cache_key]

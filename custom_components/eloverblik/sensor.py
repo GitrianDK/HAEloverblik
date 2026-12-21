@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 import logging
 import pytz
+from zoneinfo import ZoneInfo
 import json
 import os
 from homeassistant.const import UnitOfEnergy
@@ -17,6 +18,8 @@ from homeassistant.components.recorder.models import (
     StatisticData,
     StatisticMetaData
 )
+
+DENMARK_TIMEZONE = ZoneInfo("Europe/Copenhagen")
 try:
     from homeassistant.components.recorder.models import StatisticMeanType
 except ImportError:  # Older Home Assistant versions
@@ -218,7 +221,7 @@ class EloverblikStatistic(SensorEntity):
             recorder = get_instance(self.hass)
             await recorder.async_block_till_done()
 
-            local_today = datetime.now(pytz.timezone("Europe/Copenhagen")).date()
+            local_today = datetime.now(DENMARK_TIMEZONE).date()
             from_date = datetime(local_today.year - 1, 1, 1)
             to_date = datetime.combine(
                 local_today - timedelta(days=2), datetime.min.time()
@@ -343,7 +346,7 @@ class EloverblikStatistic(SensorEntity):
         """
         if last_stat is None:
             # If no previous data, import from start of last year
-            local_now = datetime.now(pytz.timezone("Europe/Copenhagen"))
+            local_now = datetime.now(DENMARK_TIMEZONE)
             from_date = datetime(local_now.year - 1, 1, 1)
         else:
             # Start from the hour after the last recorded statistic
@@ -353,7 +356,7 @@ class EloverblikStatistic(SensorEntity):
         # Data is typically 1-3 days delayed, so only fetch up to 2 days ago.
         # The API uses Danish calendar dates; keep the latest statistic aware
         # so the API client can convert it across midnight correctly.
-        local_today = datetime.now(pytz.timezone("Europe/Copenhagen")).date()
+        local_today = datetime.now(DENMARK_TIMEZONE).date()
         to_date = datetime.combine(
             local_today - timedelta(days=2), datetime.min.time()
         )

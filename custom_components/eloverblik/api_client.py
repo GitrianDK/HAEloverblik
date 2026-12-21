@@ -266,17 +266,17 @@ class EloverblikAPI:
         
         # Adjust dates that are today or in the future (API error 30000, 30003)
         if date_from >= today_local:
-            _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30000).")
+            _LOGGER.debug(f"[v{VERSION}] Date from ({date_from.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30000).")
             date_from = max_date
         elif date_from > max_date:
-            _LOGGER.warning(f"[v{VERSION}] Date from ({date_from.date()}) is today. Using {max_date.date()} instead (API error 30000).")
+            _LOGGER.debug(f"[v{VERSION}] Date from ({date_from.date()}) is today. Using {max_date.date()} instead (API error 30000).")
             date_from = max_date
             
         if date_to >= today_local:
-            _LOGGER.warning(f"[v{VERSION}] Date to ({date_to.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30003).")
+            _LOGGER.debug(f"[v{VERSION}] Date to ({date_to.date()}) is today or in the future (today is {today_local.date()}). Using {max_date.date()} instead (API error 30003).")
             date_to = max_date
         elif date_to > max_date:
-            _LOGGER.warning(f"[v{VERSION}] Date to ({date_to.date()}) is today. Using {max_date.date()} instead (API error 30003).")
+            _LOGGER.debug(f"[v{VERSION}] Date to ({date_to.date()}) is today. Using {max_date.date()} instead (API error 30003).")
             date_to = max_date
         
         # Ensure date_to is not before date_from (API error 30001)
@@ -307,7 +307,7 @@ class EloverblikAPI:
         date_from_str = date_from.strftime("%Y-%m-%d")
         date_to_str = date_to.strftime("%Y-%m-%d")
         
-        _LOGGER.warning(f"[v{VERSION}] Requesting time series: {date_from_str} to {date_to_str} ({aggregation}) for metering point {metering_point}")
+        _LOGGER.debug(f"[v{VERSION}] Requesting time series: {date_from_str} to {date_to_str} ({aggregation}) for metering point {metering_point}")
         
         # Validate metering point ID format (should be 18 alphanumeric characters)
         if not metering_point or not isinstance(metering_point, str) or len(metering_point) != 18 or not metering_point.isalnum():
@@ -326,10 +326,10 @@ class EloverblikAPI:
         try:
             response = self._make_request("POST", endpoint, data=data)
             response_json = response.json()
-            _LOGGER.warning(f"[v{VERSION}] API response received, keys: {list(response_json.keys()) if isinstance(response_json, dict) else 'not a dict'}")
+            _LOGGER.debug(f"[v{VERSION}] API response received, keys: {list(response_json.keys()) if isinstance(response_json, dict) else 'not a dict'}")
             if isinstance(response_json, dict) and "result" in response_json:
                 result_count = len(response_json.get("result", []))
-                _LOGGER.warning(f"[v{VERSION}] API response contains {result_count} result(s)")
+                _LOGGER.debug(f"[v{VERSION}] API response contains {result_count} result(s)")
             return response_json
         except EloverblikAPIError as e:
             _LOGGER.warning(f"[v{VERSION}] Failed to get time series: {e}")
